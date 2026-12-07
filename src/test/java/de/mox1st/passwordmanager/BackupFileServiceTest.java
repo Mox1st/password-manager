@@ -24,6 +24,8 @@ public class BackupFileServiceTest {
 
     @Test
     public void writesAndReadsContainerWithoutPlaintextSecrets() throws Exception {
+        String longEntryPassword = "ä" + TestPasswords.random() + "x".repeat(5000);
+        String masterPassword = TestPasswords.random();
         BackupEncryptionService encryptionService = new BackupEncryptionService();
         BackupFileService fileService = new BackupFileService();
         BackupContainer original = encryptionService.encrypt(
@@ -35,16 +37,16 @@ public class BackupFileServiceTest {
                                 new BackupEntry(
                                         "one.example",
                                         "one",
-                                        "päss-" + "x".repeat(5000)
+                                        longEntryPassword
                                 ),
                                 new BackupEntry(
                                         "two.example",
                                         "two",
-                                        "second-password"
+                                        TestPasswords.random()
                                 )
                         )
                 ),
-                "backup-master"
+                masterPassword
         );
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -68,17 +70,17 @@ public class BackupFileServiceTest {
                 restored.getEncryptedPayload()
         );
         String serializedText = new String(serialized, StandardCharsets.UTF_8);
-        assertEquals(-1, serializedText.indexOf("päss-"));
-        assertEquals(-1, serializedText.indexOf("backup-master"));
+        assertEquals(-1, serializedText.indexOf(longEntryPassword.substring(0, 12)));
+        assertEquals(-1, serializedText.indexOf(masterPassword));
     }
 
     @Test
     public void writesAndReadsAFile() throws Exception {
         BackupContainer original = new BackupEncryptionService().encrypt(
                 new BackupPayload("user", "hash", new byte[16], List.of(
-                        new BackupEntry("site", "name", "password")
+                        new BackupEntry("site", "name", TestPasswords.random())
                 )),
-                "master"
+                TestPasswords.random()
         );
         Path file = Files.createTempFile("password-manager-backup-", ".bin");
         try {
@@ -98,9 +100,9 @@ public class BackupFileServiceTest {
     public void leavesNoTemporaryFileAfterSuccessfulWrite() throws Exception {
         BackupContainer container = new BackupEncryptionService().encrypt(
                 new BackupPayload("user", "hash", new byte[16], List.of(
-                        new BackupEntry("site", "name", "password")
+                        new BackupEntry("site", "name", TestPasswords.random())
                 )),
-                "master"
+                TestPasswords.random()
         );
         Path directory = Files.createTempDirectory("password-manager-backup-dir-");
         Path file = directory.resolve("backup.pmb");
@@ -120,9 +122,9 @@ public class BackupFileServiceTest {
         BackupFileService fileService = new BackupFileService();
         BackupContainer valid = new BackupEncryptionService().encrypt(
                 new BackupPayload("user", "hash", new byte[16], List.of(
-                        new BackupEntry("site", "name", "password")
+                        new BackupEntry("site", "name", TestPasswords.random())
                 )),
-                "master"
+                TestPasswords.random()
         );
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         fileService.write(valid, bytes);

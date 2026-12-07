@@ -12,8 +12,8 @@ import static org.junit.Assert.fail;
 
 public class PasswordEncryptionServiceTest {
 
-    private static final String MASTER_PASSWORD = "MasterPasswort123!";
-    private static final String PLAINTEXT = "MeinTestPasswort123!";
+    private static final String MASTER_PASSWORD = TestPasswords.random();
+    private static final String PLAINTEXT = TestPasswords.random();
 
     @Test
     public void encryptAndDecryptRoundTrip() throws GeneralSecurityException {
@@ -72,7 +72,7 @@ public class PasswordEncryptionServiceTest {
                 + (encrypted.endsWith("A") ? "B" : "A");
         assertDecryptionFails(service, tampered, key);
 
-        SecretKey wrongKey = service.deriveKey("FalschesPasswort", salt);
+        SecretKey wrongKey = service.deriveKey(TestPasswords.random(), salt);
         assertDecryptionFails(service, encrypted, wrongKey);
     }
 

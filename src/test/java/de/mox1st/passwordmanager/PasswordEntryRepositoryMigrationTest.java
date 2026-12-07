@@ -38,23 +38,25 @@ public class PasswordEntryRepositoryMigrationTest {
                     new PasswordEntryRepository(session,
                             () -> connectUnchecked(url));
 
+            String legacyValue = TestPasswords.random();
+            String otherValue = TestPasswords.random();
             String existingEncrypted = service.encrypt(
-                    "already-encrypted-test-value",
+                    TestPasswords.random(),
                     session.getKey()
             );
-            insert(url, 1, 1, "legacy.example", "user-a", "legacy-test-value");
+            insert(url, 1, 1, "legacy.example", "user-a", legacyValue);
             insert(url, 2, 1, "encrypted.example", "user-a", existingEncrypted);
-            insert(url, 3, 2, "other.example", "user-b", "other-test-value");
+            insert(url, 3, 2, "other.example", "user-b", otherValue);
 
             repository.migrateLegacyEntriesForUser(1, session);
 
             String migrated = passwordValue(url, 1);
             assertTrue(migrated.startsWith("v1:"));
-            assertNotEquals("legacy-test-value", migrated);
+            assertNotEquals(legacyValue, migrated);
             assertEquals(existingEncrypted, passwordValue(url, 2));
-            assertEquals("other-test-value", passwordValue(url, 3));
+            assertEquals(otherValue, passwordValue(url, 3));
             assertEquals(
-                    "legacy-test-value",
+                    legacyValue,
                     repository.findEntriesByUserId(1).get(0).getPassword()
             );
 
@@ -88,8 +90,10 @@ public class PasswordEntryRepositoryMigrationTest {
             PasswordEntryRepository repository =
                     new PasswordEntryRepository(session,
                             () -> connectUnchecked(url));
-            insert(url, 1, 1, "first.example", "user-a", "first-test-value");
-            insert(url, 2, 1, "second.example", "user-a", "second-test-value");
+            String firstValue = TestPasswords.random();
+            String secondValue = TestPasswords.random();
+            insert(url, 1, 1, "first.example", "user-a", firstValue);
+            insert(url, 2, 1, "second.example", "user-a", secondValue);
 
             try {
                 repository.migrateLegacyEntriesForUser(1, session);
@@ -98,8 +102,8 @@ public class PasswordEntryRepositoryMigrationTest {
                 // The repository must roll back and propagate the failure.
             }
 
-            assertEquals("first-test-value", passwordValue(url, 1));
-            assertEquals("second-test-value", passwordValue(url, 2));
+            assertEquals(firstValue, passwordValue(url, 1));
+            assertEquals(secondValue, passwordValue(url, 2));
         } finally {
             Files.deleteIfExists(database);
         }
@@ -117,17 +121,18 @@ public class PasswordEntryRepositoryMigrationTest {
                     new PasswordEntryRepository(session,
                             () -> connectUnchecked(url));
 
+            String v1Value = TestPasswords.random();
             String encrypted = service.encrypt(
-                    "v1-test-value",
+                    v1Value,
                     session.getKey()
             );
             insert(url, 1, 1, "encrypted.example", "user-a", encrypted);
             assertEquals(
-                    "v1-test-value",
+                    v1Value,
                     repository.findEntriesByUserId(1).get(0).getPassword()
             );
 
-            insert(url, 2, 1, "legacy.example", "user-a", "legacy-test-value");
+            insert(url, 2, 1, "legacy.example", "user-a", TestPasswords.random());
             try {
                 repository.findEntriesByUserId(1);
                 fail("Ein Legacy-Wert darf nicht geladen werden.");
@@ -152,18 +157,19 @@ public class PasswordEntryRepositoryMigrationTest {
                             () -> connectUnchecked(url));
 
             repository.saveEntry(new PasswordEntry(
-                    1, "save.example", "user-a", "save-test-value"
+                    1, "save.example", "user-a", TestPasswords.random()
             ));
             String saved = passwordValue(url, 1);
             assertTrue(saved.startsWith("v1:"));
 
+            String updateValue = TestPasswords.random();
             assertTrue(repository.updateEntry(new PasswordEntry(
-                    1, 1, "update.example", "user-a", "update-test-value"
+                    1, 1, "update.example", "user-a", updateValue
             ), 1));
             String updated = passwordValue(url, 1);
             assertTrue(updated.startsWith("v1:"));
             assertEquals(
-                    "update-test-value",
+                    updateValue,
                     repository.findEntriesByUserId(1).get(0).getPassword()
             );
         } finally {
@@ -183,20 +189,21 @@ public class PasswordEntryRepositoryMigrationTest {
                     new PasswordEntryRepository(session,
                             () -> connectUnchecked(url));
 
+            String userBPassword = TestPasswords.random();
             insert(url, 1, 1, "user-a.example", "user-a", service.encrypt(
-                    "user-a-password", session.getKey()));
+                    TestPasswords.random(), session.getKey()));
             insert(url, 2, 2, "user-b.example", "user-b", service.encrypt(
-                    "user-b-password", session.getKey()));
+                    userBPassword, session.getKey()));
 
             assertTrue(repository.updateEntry(new PasswordEntry(
-                    1, 1, "updated.example", "user-a", "updated-password"
+                    1, 1, "updated.example", "user-a", TestPasswords.random()
             ), 1));
             assertFalse(repository.updateEntry(new PasswordEntry(
-                    2, 2, "not-updated.example", "user-b", "not-updated-password"
+                    2, 2, "not-updated.example", "user-b", TestPasswords.random()
             ), 1));
             assertEquals("user-b.example", entryValue(url, 2, "website"));
             assertEquals(
-                    "user-b-password",
+                    userBPassword,
                     repository.findEntriesByUserId(2).get(0).getPassword()
             );
 
@@ -219,17 +226,20 @@ public class PasswordEntryRepositoryMigrationTest {
             PasswordEncryptionService service = new PasswordEncryptionService();
             EncryptionSession oldSession = createSession(service);
             EncryptionSession newSession = new EncryptionSession(
-                    service.deriveKey("new-test-master-value", service.generateSalt())
+                    service.deriveKey(TestPasswords.random(), service.generateSalt())
             );
             PasswordEntryRepository repository =
                     new PasswordEntryRepository(oldSession, () -> connectUnchecked(url));
 
+            String firstPassword = TestPasswords.random();
+            String secondPassword = TestPasswords.random();
+            String otherPassword = TestPasswords.random();
             insert(url, 1, 1, "first.example", "user-a",
-                    service.encrypt("first-password", oldSession.getKey()));
+                    service.encrypt(firstPassword, oldSession.getKey()));
             insert(url, 2, 1, "second.example", "user-a",
-                    service.encrypt("second-password", oldSession.getKey()));
+                    service.encrypt(secondPassword, oldSession.getKey()));
             insert(url, 3, 2, "other.example", "user-b",
-                    service.encrypt("other-password", oldSession.getKey()));
+                    service.encrypt(otherPassword, oldSession.getKey()));
 
             try (Connection connection = connect(url)) {
                 connection.setAutoCommit(false);
@@ -239,13 +249,13 @@ public class PasswordEntryRepositoryMigrationTest {
 
             String firstRekeyed = passwordValue(url, 1);
             String secondRekeyed = passwordValue(url, 2);
-            assertEquals("first-password", service.decrypt(
+            assertEquals(firstPassword, service.decrypt(
                     firstRekeyed, newSession.getKey()));
-            assertEquals("second-password", service.decrypt(
+            assertEquals(secondPassword, service.decrypt(
                     secondRekeyed, newSession.getKey()));
             assertDecryptionFails(service, firstRekeyed, oldSession.getKey());
             assertEquals(
-                    "other-password",
+                    otherPassword,
                     service.decrypt(passwordValue(url, 3), oldSession.getKey())
             );
 
@@ -290,7 +300,7 @@ public class PasswordEntryRepositoryMigrationTest {
     private EncryptionSession createSession(PasswordEncryptionService service)
             throws Exception {
         SecretKey key = service.deriveKey(
-                "test-master-value",
+                TestPasswords.random(),
                 service.generateSalt()
         );
         return new EncryptionSession(key);

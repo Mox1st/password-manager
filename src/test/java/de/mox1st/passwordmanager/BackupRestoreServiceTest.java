@@ -24,6 +24,8 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class BackupRestoreServiceTest {
+    private static final String BACKUP_PASSWORD = TestPasswords.random();
+
     @Test
     public void restoresOwnEntriesWithBackupSaltAndKeepsLoginHash() throws Exception {
         Path database = Files.createTempFile("password-manager-restore-", ".db");
@@ -31,18 +33,20 @@ public class BackupRestoreServiceTest {
             String url = "jdbc:sqlite:" + database;
             setupSchema(url);
             PasswordHasher hasher = new PasswordHasher();
-            String currentPassword = "current-master";
+            String currentPassword = TestPasswords.random();
             String loginHash = hasher.hashPassword(currentPassword);
             insertUser(url, 1, "owner", loginHash);
             PasswordEncryptionService encryption = new PasswordEncryptionService();
             byte[] oldSalt = encryption.generateSalt();
             byte[] newSalt = encryption.generateSalt();
+            String firstRestored = TestPasswords.random();
+            String secondRestored = TestPasswords.random();
             insertSalt(url, 1, oldSalt);
             EncryptionSession oldSession = new EncryptionSession(
                     encryption.deriveKey(currentPassword, oldSalt)
             );
             insertEntry(url, 1, 1, encryption.encrypt(
-                    "old-password", oldSession.getKey()));
+                    TestPasswords.random(), oldSession.getKey()));
 
             BackupEncryptionService backupEncryption = new BackupEncryptionService();
             BackupContainer backup = backupEncryption.encrypt(
@@ -51,11 +55,11 @@ public class BackupRestoreServiceTest {
                             "backup-only-hash",
                             newSalt,
                             List.of(
-                                    new BackupEntry("one.example", "one", "new-one"),
-                                    new BackupEntry("two.example", "two", "new-two")
+                                    new BackupEntry("one.example", "one", firstRestored),
+                                    new BackupEntry("two.example", "two", secondRestored)
                             )
                     ),
-                    "backup-password"
+                    BACKUP_PASSWORD
             );
 
             BackupRestoreService restore = new BackupRestoreService(
@@ -68,7 +72,7 @@ public class BackupRestoreServiceTest {
             );
             EncryptionSession restored = restore.restore(
                     backup,
-                    "backup-password",
+                    BACKUP_PASSWORD,
                     new User(1, "owner", loginHash),
                     currentPassword,
                     oldSession
@@ -79,11 +83,11 @@ public class BackupRestoreServiceTest {
             assertEquals(loginHash, readUserHash(url, "owner"));
             assertArrayEquals(newSalt, readSalt(url, 1));
             assertEquals(
-                    "new-one",
+                    firstRestored,
                     encryption.decrypt(readPassword(url, 1), restored.getKey())
             );
             assertEquals(
-                    "new-two",
+                    secondRestored,
                     encryption.decrypt(readPassword(url, 2), restored.getKey())
             );
             try {
@@ -105,7 +109,7 @@ public class BackupRestoreServiceTest {
             String url = "jdbc:sqlite:" + database;
             setupSchema(url);
             PasswordHasher hasher = new PasswordHasher();
-            String currentPassword = "current-master";
+            String currentPassword = TestPasswords.random();
             String loginHash = hasher.hashPassword(currentPassword);
             insertUser(url, 1, "owner", loginHash);
             PasswordEncryptionService encryption = new PasswordEncryptionService();
@@ -113,20 +117,21 @@ public class BackupRestoreServiceTest {
             insertSalt(url, 1, salt);
             EncryptionSession session = new EncryptionSession(
                     encryption.deriveKey(currentPassword, salt));
-            insertEntry(url, 1, 1, encryption.encrypt("unchanged", session.getKey()));
+            String unchanged = TestPasswords.random();
+            insertEntry(url, 1, 1, encryption.encrypt(unchanged, session.getKey()));
             BackupEncryptionService backupEncryption = new BackupEncryptionService();
             BackupContainer backup = backupEncryption.encrypt(
                     new BackupPayload("other", "hash", encryption.generateSalt(), List.of()),
-                    "backup-password"
+                    BACKUP_PASSWORD
             );
             BackupRestoreService restore = newRestore(url, encryption, hasher, backupEncryption);
 
-            assertRestoreRejected(restore, backup, "backup-password",
+            assertRestoreRejected(restore, backup, BACKUP_PASSWORD,
                     new User(1, "owner", loginHash), currentPassword, session);
-            assertRestoreRejected(restore, backup, "wrong-backup-password",
+            assertRestoreRejected(restore, backup, TestPasswords.random(),
                     new User(1, "owner", loginHash), currentPassword, session);
             assertEquals(1, count(url, "password_entries"));
-            assertEquals("unchanged", encryption.decrypt(
+            assertEquals(unchanged, encryption.decrypt(
                     readPassword(url, 1), session.getKey()));
         } finally {
             Files.deleteIfExists(database);
@@ -141,7 +146,7 @@ public class BackupRestoreServiceTest {
             String url = "jdbc:sqlite:" + database;
             setupSchema(url);
             PasswordHasher hasher = new PasswordHasher();
-            String currentPassword = "current-master";
+            String currentPassword = TestPasswords.random();
             String loginHash = hasher.hashPassword(currentPassword);
             insertUser(url, 1, "owner", loginHash);
             insertUser(url, 2, "other", "other-hash");
@@ -152,20 +157,21 @@ public class BackupRestoreServiceTest {
             insertSalt(url, 2, otherSalt);
             EncryptionSession session = new EncryptionSession(
                     encryption.deriveKey(currentPassword, ownerSalt));
-            insertEntry(url, 1, 2, encryption.encrypt("foreign", session.getKey()));
+            String foreign = TestPasswords.random();
+            insertEntry(url, 1, 2, encryption.encrypt(foreign, session.getKey()));
             BackupEncryptionService backupEncryption = new BackupEncryptionService();
             BackupContainer backup = backupEncryption.encrypt(
                     new BackupPayload(
                             "owner", "ignored", encryption.generateSalt(),
-                            List.of(new BackupEntry("new", "user", "secret"))
+                            List.of(new BackupEntry("new", "user", TestPasswords.random()))
                     ),
-                    "backup-password"
+                    BACKUP_PASSWORD
             );
 
             try {
                 newRestore(url, encryption, hasher, backupEncryption).restore(
                         backup,
-                        "backup-password",
+                        BACKUP_PASSWORD,
                         new User(2, "owner", loginHash),
                         currentPassword,
                         session
@@ -173,7 +179,7 @@ public class BackupRestoreServiceTest {
                 fail("Ein manipulierter Benutzerkontext hätte abgelehnt werden müssen.");
             } catch (IllegalStateException expected) {
                 assertEquals(1, count(url, "password_entries"));
-                assertEquals("foreign", encryption.decrypt(
+                assertEquals(foreign, encryption.decrypt(
                         readPassword(url, 1), session.getKey()));
                 assertArrayEquals(otherSalt, readSalt(url, 2));
             } finally {
@@ -197,7 +203,7 @@ public class BackupRestoreServiceTest {
                     BEGIN SELECT RAISE(ABORT, 'forced restore failure'); END
                     """);
             PasswordHasher hasher = new PasswordHasher();
-            String currentPassword = "current-master";
+            String currentPassword = TestPasswords.random();
             String loginHash = hasher.hashPassword(currentPassword);
             insertUser(url, 1, "owner", loginHash);
             PasswordEncryptionService encryption = new PasswordEncryptionService();
@@ -206,23 +212,24 @@ public class BackupRestoreServiceTest {
             insertSalt(url, 1, oldSalt);
             EncryptionSession oldSession = new EncryptionSession(
                     encryption.deriveKey(currentPassword, oldSalt));
-            insertEntry(url, 1, 1, encryption.encrypt("old", oldSession.getKey()));
+            String old = TestPasswords.random();
+            insertEntry(url, 1, 1, encryption.encrypt(old, oldSession.getKey()));
             BackupEncryptionService backupEncryption = new BackupEncryptionService();
             BackupContainer backup = backupEncryption.encrypt(
                     new BackupPayload(
                             "owner", "ignored", newSalt,
                             List.of(
-                                    new BackupEntry("first", "one", "first"),
-                                    new BackupEntry("second", "two", "second")
+                                    new BackupEntry("first", "one", TestPasswords.random()),
+                                    new BackupEntry("second", "two", TestPasswords.random())
                             )
                     ),
-                    "backup-password"
+                    BACKUP_PASSWORD
             );
 
             try {
                 newRestore(url, encryption, hasher, backupEncryption).restore(
                         backup,
-                        "backup-password",
+                        BACKUP_PASSWORD,
                         new User(1, "owner", loginHash),
                         currentPassword,
                         oldSession
@@ -230,7 +237,7 @@ public class BackupRestoreServiceTest {
                 fail("Der Restore hätte fehlschlagen müssen.");
             } catch (RuntimeException expected) {
                 assertEquals(1, count(url, "password_entries"));
-                assertEquals("old", encryption.decrypt(
+                assertEquals(old, encryption.decrypt(
                         readPassword(url, 1), oldSession.getKey()));
                 assertArrayEquals(oldSalt, readSalt(url, 1));
                 assertEquals(loginHash, readUserHash(url, "owner"));

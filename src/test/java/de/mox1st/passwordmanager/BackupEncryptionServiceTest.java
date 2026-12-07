@@ -16,7 +16,9 @@ import static org.junit.Assert.fail;
 
 public class BackupEncryptionServiceTest {
 
-    private static final String MASTER_PASSWORD = "backup-master-value";
+    private static final String MASTER_PASSWORD = TestPasswords.random();
+    private static final String FIRST_ENTRY_PASSWORD = TestPasswords.random();
+    private static final String SECOND_ENTRY_PASSWORD = TestPasswords.random();
 
     @Test
     public void encryptDecryptRoundTripPreservesMultipleEntries() throws Exception {
@@ -30,8 +32,8 @@ public class BackupEncryptionServiceTest {
         assertEquals(payload.getPasswordHash(), restored.getPasswordHash());
         assertArrayEquals(payload.getKeySalt(), restored.getKeySalt());
         assertEquals(2, restored.getEntries().size());
-        assertEquals("first-password", restored.getEntries().get(0).getPassword());
-        assertEquals("second-password", restored.getEntries().get(1).getPassword());
+        assertEquals(FIRST_ENTRY_PASSWORD, restored.getEntries().get(0).getPassword());
+        assertEquals(SECOND_ENTRY_PASSWORD, restored.getEntries().get(1).getPassword());
     }
 
     @Test
@@ -51,7 +53,7 @@ public class BackupEncryptionServiceTest {
         BackupEncryptionService service = new BackupEncryptionService();
         BackupContainer container = service.encrypt(payload(), MASTER_PASSWORD);
 
-        assertDecryptFails(service, container, "wrong-password");
+        assertDecryptFails(service, container, TestPasswords.random());
         byte[] tampered = container.getEncryptedPayload();
         tampered[0] ^= 1;
         assertDecryptFails(service, new BackupContainer(
@@ -121,8 +123,8 @@ public class BackupEncryptionServiceTest {
                 "pbkdf2-sha256$600000$salt$hash",
                 new byte[16],
                 List.of(
-                        new BackupEntry("one.example", "one-user", "first-password"),
-                        new BackupEntry("two.example", "two-user", "second-password")
+                        new BackupEntry("one.example", "one-user", FIRST_ENTRY_PASSWORD),
+                        new BackupEntry("two.example", "two-user", SECOND_ENTRY_PASSWORD)
                 )
         );
     }

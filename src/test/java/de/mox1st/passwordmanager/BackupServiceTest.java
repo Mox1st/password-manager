@@ -32,7 +32,7 @@ public class BackupServiceTest {
             String url = "jdbc:sqlite:" + database;
             setupSchema(url);
             PasswordEncryptionService encryption = new PasswordEncryptionService();
-            String masterPassword = "export-master";
+            String masterPassword = TestPasswords.random();
             User user = new User(
                     1, "account-user", "pbkdf2-sha256$600000$salt$hash");
             insertUser(url, user);
@@ -42,12 +42,14 @@ public class BackupServiceTest {
             insertSalt(url, 2, encryption.generateSalt());
             EncryptionSession session = new EncryptionSession(
                     encryption.deriveKey(masterPassword, keySalt));
+            String longPassword = "ä" + TestPasswords.random() + "x".repeat(5000);
+            String secondPassword = TestPasswords.random();
             insertEntry(url, 1, 1, encryption.encrypt(
-                    "pässword-" + "x".repeat(5000), session.getKey()));
+                    longPassword, session.getKey()));
             insertEntry(url, 2, 1, encryption.encrypt(
-                    "second-password", session.getKey()));
+                    secondPassword, session.getKey()));
             insertEntry(url, 3, 2, encryption.encrypt(
-                    "foreign-password", session.getKey()));
+                    TestPasswords.random(), session.getKey()));
 
             UserRepository users = new UserRepository(() -> connectUnchecked(url));
             PasswordEntryRepository entries = new PasswordEntryRepository(
@@ -65,9 +67,9 @@ public class BackupServiceTest {
             assertEquals(user.getPassword(), exported.getPasswordHash());
             assertArrayEquals(keySalt, exported.getKeySalt());
             assertEquals(2, exported.getEntries().size());
-            assertEquals("pässword-" + "x".repeat(5000),
+            assertEquals(longPassword,
                     exported.getEntries().get(0).getPassword());
-            assertEquals("second-password",
+            assertEquals(secondPassword,
                     exported.getEntries().get(1).getPassword());
         } finally {
             Files.deleteIfExists(database);
@@ -85,8 +87,9 @@ public class BackupServiceTest {
             PasswordEncryptionService encryption = new PasswordEncryptionService();
             byte[] keySalt = encryption.generateSalt();
             insertSalt(url, 1, keySalt);
+            String masterPassword = TestPasswords.random();
             EncryptionSession session = new EncryptionSession(
-                    encryption.deriveKey("master", keySalt));
+                    encryption.deriveKey(masterPassword, keySalt));
             session.clear();
 
             BackupService backupService = new BackupService(
@@ -96,7 +99,7 @@ public class BackupServiceTest {
             );
 
             try {
-                backupService.exportUser(user, "master", session);
+                backupService.exportUser(user, masterPassword, session);
                 fail("Eine beendete Session hätte abgelehnt werden müssen.");
             } catch (IllegalStateException expected) {
                 assertTrue(expected.getMessage().contains(
@@ -113,7 +116,7 @@ public class BackupServiceTest {
         BackupService backupService = new BackupService();
 
         try {
-            backupService.exportUser(2, "master", null);
+            backupService.exportUser(2, TestPasswords.random(), null);
             fail("Ein Export nur anhand einer Benutzer-ID hätte abgelehnt werden müssen.");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getMessage().contains(
@@ -129,7 +132,7 @@ public class BackupServiceTest {
             String url = "jdbc:sqlite:" + database;
             setupSchema(url);
             PasswordEncryptionService encryption = new PasswordEncryptionService();
-            String masterPassword = "export-master";
+            String masterPassword = TestPasswords.random();
             User owner = new User(1, "owner", "owner-hash");
             User foreign = new User(2, "foreign", "foreign-hash");
             insertUser(url, owner);

@@ -18,7 +18,7 @@ public class BackupModelTest {
         BackupEntry entry = new BackupEntry(
                 "example.com",
                 "backup-user",
-                "backup-password"
+                TestPasswords.random()
         );
         BackupPayload payload = new BackupPayload(
                 "account-user",
@@ -51,8 +51,8 @@ public class BackupModelTest {
                 "hash",
                 new byte[]{1},
                 List.of(
-                        new BackupEntry("one.example", "one", "one-password"),
-                        new BackupEntry("two.example", "two", "two-password")
+                        new BackupEntry("one.example", "one", TestPasswords.random()),
+                        new BackupEntry("two.example", "two", TestPasswords.random())
                 )
         );
 

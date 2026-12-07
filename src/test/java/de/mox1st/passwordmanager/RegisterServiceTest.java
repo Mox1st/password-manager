@@ -23,8 +23,8 @@ public class RegisterServiceTest {
             createUsersTable(url);
             RegisterService service = service(url);
 
-            assertFalse(service.register("weak-user", "Ab1!"));
-            assertFalse(service.register("short-user", "Ab1!xyz"));
+            assertFalse(service.register("weak-user", TestPasswords.withAllCharacterTypes(4)));
+            assertFalse(service.register("short-user", TestPasswords.withAllCharacterTypes(7)));
             assertTrue(countUsers(url) == 0);
         } finally {
             Files.deleteIfExists(database);
@@ -39,8 +39,8 @@ public class RegisterServiceTest {
             createUsersTable(url);
             RegisterService service = service(url);
 
-            assertTrue(service.register("valid-user", "Strong1!"));
-            assertFalse(service.register("valid-user", "Another1!"));
+            assertTrue(service.register("valid-user", TestPasswords.withAllCharacterTypes(8)));
+            assertFalse(service.register("valid-user", TestPasswords.withAllCharacterTypes(9)));
             assertTrue(countUsers(url) == 1);
         } finally {
             Files.deleteIfExists(database);
@@ -68,7 +68,7 @@ public class RegisterServiceTest {
 
         assertFalse(new RegisterService(repository).register(
                 "racing-user",
-                "Strong1!"
+                TestPasswords.withAllCharacterTypes(8)
         ));
     }
 

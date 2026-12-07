@@ -23,6 +23,9 @@ import static org.junit.Assert.fail;
 
 public class MasterPasswordChangeTest {
 
+    private static final String OLD_MASTER_PASSWORD = TestPasswords.random();
+    private static final String NEW_MASTER_PASSWORD = TestPasswords.random();
+
     @Test
     public void changesHashAndRekeysOnlyCurrentUsersEntries() throws Exception {
         Path database = Files.createTempFile("password-manager-password-change-", ".db");
@@ -31,19 +34,20 @@ public class MasterPasswordChangeTest {
             setupSchema(url);
             PasswordHasher hasher = new PasswordHasher();
             PasswordEncryptionService encryptionService = new PasswordEncryptionService();
-            String oldPassword = "old-master-value";
-            String newPassword = "new-master-value";
+            String oldPassword = OLD_MASTER_PASSWORD;
+            String newPassword = NEW_MASTER_PASSWORD;
             User user = new User(1, "user-a", hasher.hashPassword(oldPassword));
             insertUser(url, user);
-            insertUser(url, new User(2, "user-b", hasher.hashPassword("other-master")));
+            insertUser(url, new User(2, "user-b", hasher.hashPassword(TestPasswords.random())));
             byte[] salt = encryptionService.generateSalt();
             insertSalt(url, 1, salt);
             insertSalt(url, 2, encryptionService.generateSalt());
             EncryptionSession oldSession = session(encryptionService, oldPassword, salt);
+            String ownPassword = TestPasswords.random();
             String ownCiphertext = encryptionService.encrypt(
-                    "own-password", oldSession.getKey());
+                    ownPassword, oldSession.getKey());
             String otherCiphertext = encryptionService.encrypt(
-                    "other-password", oldSession.getKey());
+                    TestPasswords.random(), oldSession.getKey());
             insertEntry(url, 1, 1, ownCiphertext);
             insertEntry(url, 2, 2, otherCiphertext);
 
@@ -57,7 +61,7 @@ public class MasterPasswordChangeTest {
             assertTrue(hasher.matches(newPassword, passwordHash(url, 1)));
             assertFalse(hasher.matches(oldPassword, passwordHash(url, 1)));
             assertEquals(
-                    "own-password",
+                    ownPassword,
                     encryptionService.decrypt(passwordValue(url, 1), newSession.getKey())
             );
             assertEquals(
@@ -82,26 +86,27 @@ public class MasterPasswordChangeTest {
             String url = "jdbc:sqlite:" + database;
             setupSchema(url);
             PasswordHasher hasher = new PasswordHasher();
-            User user = new User(1, "user-a", hasher.hashPassword("old-master-value"));
+            User user = new User(1, "user-a", hasher.hashPassword(OLD_MASTER_PASSWORD));
             insertUser(url, user);
             PasswordEncryptionService encryptionService = new PasswordEncryptionService();
             byte[] salt = encryptionService.generateSalt();
             insertSalt(url, 1, salt);
             EncryptionSession session = session(
-                    encryptionService, "old-master-value", salt);
-            String ciphertext = encryptionService.encrypt("password", session.getKey());
+                    encryptionService, OLD_MASTER_PASSWORD, salt);
+            String entryPassword = TestPasswords.random();
+            String ciphertext = encryptionService.encrypt(entryPassword, session.getKey());
             insertEntry(url, 1, 1, ciphertext);
 
             LoginService loginService = new LoginService(
                     new UserRepository(), () -> connectUnchecked(url));
             try {
                 loginService.changeMasterPassword(
-                        user, "wrong-master-value", "new-master-value", session);
+                        user, TestPasswords.random(), NEW_MASTER_PASSWORD, session);
                 fail("Ein falsches aktuelles Passwort hätte abgelehnt werden müssen.");
             } catch (IllegalArgumentException expected) {
                 assertEquals(ciphertext, passwordValue(url, 1));
-                assertTrue(hasher.matches("old-master-value", passwordHash(url, 1)));
-                assertEquals("password", encryptionService.decrypt(
+                assertTrue(hasher.matches(OLD_MASTER_PASSWORD, passwordHash(url, 1)));
+                assertEquals(entryPassword, encryptionService.decrypt(
                         passwordValue(url, 1), session.getKey()));
             }
         } finally {
@@ -116,14 +121,15 @@ public class MasterPasswordChangeTest {
             String url = "jdbc:sqlite:" + database;
             setupSchema(url);
             PasswordHasher hasher = new PasswordHasher();
-            User user = new User(1, "user-a", hasher.hashPassword("old-master-value"));
+            User user = new User(1, "user-a", hasher.hashPassword(OLD_MASTER_PASSWORD));
             insertUser(url, user);
             PasswordEncryptionService encryptionService = new PasswordEncryptionService();
             byte[] salt = encryptionService.generateSalt();
             insertSalt(url, 1, salt);
             EncryptionSession oldSession = session(
-                    encryptionService, "old-master-value", salt);
-            String ciphertext = encryptionService.encrypt("password", oldSession.getKey());
+                    encryptionService, OLD_MASTER_PASSWORD, salt);
+            String entryPassword = TestPasswords.random();
+            String ciphertext = encryptionService.encrypt(entryPassword, oldSession.getKey());
             insertEntry(url, 1, 1, ciphertext);
             try (Connection connection = connect(url);
                  Statement statement = connection.createStatement()) {
@@ -140,12 +146,12 @@ public class MasterPasswordChangeTest {
                     new UserRepository(), () -> connectUnchecked(url));
             try {
                 loginService.changeMasterPassword(
-                        user, "old-master-value", "new-master-value", oldSession);
+                        user, OLD_MASTER_PASSWORD, NEW_MASTER_PASSWORD, oldSession);
                 fail("Das Passwort-Ändern hätte fehlschlagen müssen.");
             } catch (IllegalStateException expected) {
                 assertEquals(ciphertext, passwordValue(url, 1));
-                assertTrue(hasher.matches("old-master-value", passwordHash(url, 1)));
-                assertEquals("password", encryptionService.decrypt(
+                assertTrue(hasher.matches(OLD_MASTER_PASSWORD, passwordHash(url, 1)));
+                assertEquals(entryPassword, encryptionService.decrypt(
                         passwordValue(url, 1), oldSession.getKey()));
             }
         } finally {

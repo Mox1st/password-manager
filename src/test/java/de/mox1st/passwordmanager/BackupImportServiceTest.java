@@ -23,6 +23,9 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.fail;
 
 public class BackupImportServiceTest {
+    private static final String BACKUP_PASSWORD = TestPasswords.random();
+    private static final String NEW_MASTER_PASSWORD = TestPasswords.random();
+
     @Test
     public void importsNewUserAndEncryptedEntriesAtomically() throws Exception {
         Path database = Files.createTempFile("password-manager-import-", ".db");
@@ -31,32 +34,33 @@ public class BackupImportServiceTest {
             setupSchema(url);
             PasswordEncryptionService encryption = new PasswordEncryptionService();
             byte[] salt = encryption.generateSalt();
+            String firstSecret = TestPasswords.random();
             BackupPayload payload = new BackupPayload(
                     "imported-user",
                     "pbkdf2-sha256$600000$salt$hash",
                     salt,
                     List.of(
-                            new BackupEntry("one.example", "one", "secret-one"),
-                            new BackupEntry("two.example", "two", "secret-two")
+                            new BackupEntry("one.example", "one", firstSecret),
+                            new BackupEntry("two.example", "two", TestPasswords.random())
                     )
             );
             BackupEncryptionService backupEncryption = new BackupEncryptionService();
-            BackupContainer container = backupEncryption.encrypt(payload, "master");
+            BackupContainer container = backupEncryption.encrypt(payload, BACKUP_PASSWORD);
             UserRepository users = new UserRepository(() -> connect(url));
             BackupImportService service = new BackupImportService(
                     users, encryption, backupEncryption, () -> connect(url));
 
             EncryptionSession session = service.importBackup(
-                    container, "master", "new-master");
+                    container, BACKUP_PASSWORD, NEW_MASTER_PASSWORD);
             assertEquals(1, count(url, "users"));
             assertEquals(2, count(url, "password_entries"));
             String importedHash = users.findUser("imported-user").getPassword();
             PasswordHasher hasher = new PasswordHasher();
-            org.junit.Assert.assertTrue(hasher.matches("new-master", importedHash));
-            org.junit.Assert.assertFalse(hasher.matches("master", importedHash));
-            assertNotEquals("secret-one", readPassword(url, 1));
+            org.junit.Assert.assertTrue(hasher.matches(NEW_MASTER_PASSWORD, importedHash));
+            org.junit.Assert.assertFalse(hasher.matches(BACKUP_PASSWORD, importedHash));
+            assertNotEquals(firstSecret, readPassword(url, 1));
             assertEquals(
-                    "secret-one",
+                    firstSecret,
                     encryption.decrypt(readPassword(url, 1), session.getKey())
             );
             session.clear();
@@ -76,7 +80,7 @@ public class BackupImportServiceTest {
             BackupEncryptionService backupEncryption = new BackupEncryptionService();
             BackupContainer container = backupEncryption.encrypt(
                     new BackupPayload("same", "new-hash", encryption.generateSalt(), List.of()),
-                    "master"
+                    BACKUP_PASSWORD
             );
             BackupImportService service = new BackupImportService(
                     new UserRepository(() -> connect(url)),
@@ -85,7 +89,7 @@ public class BackupImportServiceTest {
                     () -> connect(url)
             );
             try {
-                service.importBackup(container, "master", "new-master");
+                service.importBackup(container, BACKUP_PASSWORD, NEW_MASTER_PASSWORD);
                 fail("Ein vorhandener Benutzername hätte abgelehnt werden müssen.");
             } catch (IllegalStateException expected) {
                 assertEquals(1, count(url, "users"));
@@ -117,11 +121,11 @@ public class BackupImportServiceTest {
                             "hash",
                             encryption.generateSalt(),
                             List.of(
-                                    new BackupEntry("first.example", "one", "first"),
-                                    new BackupEntry("second.example", "two", "second")
+                                    new BackupEntry("first.example", "one", TestPasswords.random()),
+                                    new BackupEntry("second.example", "two", TestPasswords.random())
                             )
                     ),
-                    "master"
+                    BACKUP_PASSWORD
             );
             BackupImportService service = new BackupImportService(
                     new UserRepository(() -> connect(url)),
@@ -130,7 +134,7 @@ public class BackupImportServiceTest {
                     () -> connect(url)
             );
             try {
-                service.importBackup(container, "master", "new-master");
+                service.importBackup(container, BACKUP_PASSWORD, NEW_MASTER_PASSWORD);
                 fail("Der absichtlich ausgelöste Importfehler hätte weitergegeben werden müssen.");
             } catch (IllegalStateException expected) {
                 assertEquals(0, count(url, "users"));
@@ -160,16 +164,16 @@ public class BackupImportServiceTest {
                             "new-user",
                             "new-hash",
                             encryption.generateSalt(),
-                            List.of(new BackupEntry("new.example", "new", "new-secret"))
+                            List.of(new BackupEntry("new.example", "new", TestPasswords.random()))
                     ),
-                    "master"
+                    BACKUP_PASSWORD
             );
             new BackupImportService(
                     new UserRepository(() -> connect(url)),
                     encryption,
                     backupEncryption,
                     () -> connect(url)
-            ).importBackup(container, "master", "new-master").clear();
+            ).importBackup(container, BACKUP_PASSWORD, NEW_MASTER_PASSWORD).clear();
 
             assertEquals(2, count(url, "users"));
             assertEquals(2, count(url, "password_entries"));

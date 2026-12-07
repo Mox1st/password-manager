@@ -25,7 +25,7 @@ public class LegacyLoginMigrationTest {
         try {
             String url = database.toString();
             setupSchema(url);
-            String password = "TEST_ONLY_LEGACY_MASTER_PASSWORD";
+            String password = TestPasswords.random();
             String legacyHash = legacyHash(password);
             insertUser(url, legacyHash);
             LoginService login = loginService(url);
@@ -47,11 +47,11 @@ public class LegacyLoginMigrationTest {
         try {
             String url = database.toString();
             setupSchema(url);
-            String legacyHash = legacyHash("legacy-master-value");
+            String legacyHash = legacyHash(TestPasswords.random());
             insertUser(url, legacyHash);
             LoginService login = loginService(url);
 
-            assertFalse(login.checkLogin("legacy-user", "wrong-password"));
+            assertFalse(login.checkLogin("legacy-user", TestPasswords.random()));
             assertTrue(readHash(url).equals(legacyHash));
         } finally {
             Files.deleteIfExists(database);
@@ -64,7 +64,7 @@ public class LegacyLoginMigrationTest {
         try {
             String url = database.toString();
             setupSchema(url);
-            String password = "TEST_ONLY_LEGACY_MASTER_PASSWORD";
+            String password = TestPasswords.random();
             String legacyHash = legacyHash(password);
             insertUser(url, legacyHash);
             try (Connection connection = connect(url);
